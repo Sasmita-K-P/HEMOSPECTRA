@@ -49,16 +49,17 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
       stopCameraStream();
 
       try {
+        console.log("Requesting camera access with facing mode:", facingMode);
+        
         const constraints = {
           video: {
-            facingMode: facingMode,
-            // We let the browser decide the ideal resolution for stability
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          }
+            facingMode: facingMode
+          },
+          audio: false
         };
 
         const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        console.log("Camera access granted");
         
         if (!isMounted) {
           mediaStream.getTracks().forEach(track => track.stop());
@@ -69,15 +70,28 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
         
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
-          videoRef.current.play().catch(e => console.error("Video play failed:", e));
+          videoRef.current.onloadedmetadata = () => {
+            if (videoRef.current) {
+              videoRef.current.play().catch(e => console.error("Video play failed:", e));
+            }
+          };
         }
 
-      } catch (err) {
+      } catch (err: any) {
         console.error("Camera access error:", err);
         if (isMounted) {
-          setErrorMsg("Could not access camera. Please check permissions.");
+          const errorName = err.name || 'Unknown';
+          console.log("Error name:", errorName);
+          
+          // Only show error message if permission was actually denied (not just dismissed)
+          if (errorName === 'NotAllowedError') {
+            setErrorMsg("Camera permission denied. Please enable camera access in settings.");
+          } else if (errorName === 'NotFoundError') {
+            setErrorMsg("No camera device found on this system.");
+          } else {
+            setErrorMsg(`Could not access camera: ${errorName}. Please try uploading an image instead.`);
+          }
           setStep('INSTRUCTIONS');
-          alert("Camera permission denied or not available.");
         }
       }
     };
@@ -90,38 +104,108 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
     };
   }, [step, facingMode, stopCameraStream]);
 
+  // Temporary debug: log all click and submit events in capturing phase to diagnose unexpected navigation/reloads
+  useEffect(() => {
+    const DEBUG_EVENTS = true; // set false to disable
+    if (!DEBUG_EVENTS) return;
+
+    const onClickCapture = (e: Event) => {
+      try {
+        // Log minimal info to console (avoid huge DOM prints)
+        const tgt = e.target as HTMLElement;
+        const tag = tgt && tgt.tagName ? tgt.tagName : String(tgt);
+        console.log('[DEBUG click] tag=', tag, 'id=', (tgt && tgt.id) || '', 'classes=', tgt && tgt.className ? (tgt.className as any) : '', 'type=', (tgt as HTMLInputElement).type || '');
+        // also log composedPath names
+        const path = (e as any).composedPath ? (e as any).composedPath().map((n: any) => n && n.tagName ? n.tagName : (n && n.id) || String(n)).slice(0,6) : undefined;
+        if (path) console.log('[DEBUG click] path=', path);
+      } catch (err) {
+        console.error('[DEBUG click] error', err);
+      }
+    };
+
+    const onSubmitCapture = (e: Event) => {
+      try {
+        const tgt = e.target as HTMLElement;
+        console.log('[DEBUG submit] target=', tgt && tgt.tagName ? tgt.tagName : tgt, 'id=', (tgt && tgt.id) || '');
+      } catch (err) {
+        console.error('[DEBUG submit] error', err);
+      }
+    };
+
+    document.addEventListener('click', onClickCapture, true);
+    document.addEventListener('submit', onSubmitCapture, true);
+
+    return () => {
+      document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('submit', onSubmitCapture, true);
+    };
+  }, []);
+
 
   const handleSwitchCamera = () => {
     setFacingMode(prev => prev === 'user' ? 'environment' : 'user');
   };
 
   const capturePhoto = () => {
-    if (videoRef.current && canvasRef.current) {
+    try {
+      console.log('[capturePhoto] invoked');
+      if (!videoRef.current || !canvasRef.current) {
+        console.warn('[capturePhoto] video or canvas ref missing');
+        return;
+      }
+
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      
+
       // Match canvas size to video stream resolution
-      if (video.videoWidth === 0 || video.videoHeight === 0) return;
+      if (video.videoWidth === 0 || video.videoHeight === 0) {
+        console.warn('[capturePhoto] video not ready (width/height = 0)');
+        return;
+      }
 
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // If front camera, mirror the image horizontally for natural feel
-        if (facingMode === 'user') {
-            ctx.translate(canvas.width, 0);
-            ctx.scale(-1, 1);
-        }
 
-        // Draw current video frame to canvas
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        // Convert to base64
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        setImagePreview(dataUrl);
-        setStep('REVIEW'); // This triggers the useEffect cleanup to stop camera
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        console.warn('[capturePhoto] 2d context unavailable');
+        return;
       }
+
+      // If front camera, mirror the image horizontally for natural feel
+      if (facingMode === 'user') {
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+
+      // Draw current video frame to canvas
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      if (facingMode === 'user') {
+        ctx.restore();
+      }
+
+      // Convert to base64
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      console.log('[capturePhoto] captured, size:', dataUrl.length);
+      setImagePreview(dataUrl);
+      setStep('REVIEW'); // This triggers the useEffect cleanup to stop camera
+    } catch (e) {
+      console.error('[capturePhoto] unexpected error', e);
+      setErrorMsg('Failed to capture photo. Please try again.');
+    }
+  };
+
+  // Defensive click handler to prevent parent form submits or navigation
+  const handleCaptureClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    try {
+      e.preventDefault();
+      e.stopPropagation();
+      // call capture routine
+      capturePhoto();
+    } catch (err) {
+      console.error('[handleCaptureClick] error', err);
     }
   };
 
@@ -135,6 +219,28 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
         setStep('REVIEW');
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  // Defensive handler for Start Camera button to avoid accidental form submits/navigation
+  const handleStartCameraClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    try {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('[Scan] Start Camera clicked');
+      setStep('LIVE_CAMERA');
+    } catch (err) {
+      console.error('[handleStartCameraClick] error', err);
+    }
+  };
+
+  const handleUploadClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    try {
+      e.preventDefault();
+      e.stopPropagation();
+      fileInputRef.current?.click();
+    } catch (err) {
+      console.error('[handleUploadClick] error', err);
     }
   };
 
@@ -161,8 +267,10 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
       const result = await analyzeNailImage(imagePreview);
       onResult(result);
     } catch (err) {
-      console.error(err);
-      setErrorMsg("Analysis failed. Please try again.");
+      console.error('[startAnalysis] analyzeNailImage error:', err);
+      const msg = err && (err as any).message ? (err as any).message : 'Unknown error';
+      // Show a friendly message but include short diagnostic in parentheses
+      setErrorMsg(`Analysis failed. Please try again. (${msg})`);
       setStep('ERROR');
     }
   };
@@ -228,20 +336,23 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
       
       <div className="p-6 bg-white border-t border-slate-100 space-y-3 pb-8">
         <button 
-          onClick={() => setStep('LIVE_CAMERA')}
+          type="button"
+          onClick={handleStartCameraClick}
           className="w-full bg-teal-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-teal-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
         >
           <Camera className="w-5 h-5" /> Start Camera
         </button>
         
         <button 
-          onClick={() => fileInputRef.current?.click()}
+          type="button"
+          onClick={handleUploadClick}
           className="w-full py-3.5 text-slate-600 font-bold bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors flex items-center justify-center gap-2"
         >
           <ImageIcon className="w-5 h-5" /> Upload from Gallery
         </button>
 
         <button 
+          type="button"
           onClick={onCancel}
           className="w-full py-2 text-slate-400 text-sm font-medium hover:text-slate-600"
         >
@@ -326,6 +437,7 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
             {/* Top Controls */}
             <div className="absolute top-0 left-0 right-0 p-6 pt-8 flex justify-between items-start z-20">
                 <button 
+                    type="button"
                     onClick={() => setStep('INSTRUCTIONS')}
                     className="bg-black/30 hover:bg-black/50 text-white p-3 rounded-full backdrop-blur-md transition-all active:scale-95"
                 >
@@ -340,6 +452,7 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
                 
                 {/* Upload Button - Added to Live View */}
                 <button 
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="p-4 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all backdrop-blur-md active:scale-95 flex flex-col items-center gap-1 group"
                 >
@@ -349,14 +462,16 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
 
                 {/* Capture Button */}
                 <button 
-                    onClick={capturePhoto}
-                    className="w-20 h-20 rounded-full bg-white border-4 border-teal-500 shadow-[0_0_20px_rgba(20,184,166,0.5)] active:scale-90 transition-transform flex items-center justify-center group"
+                  type="button"
+                  onClick={handleCaptureClick}
+                  className="w-20 h-20 rounded-full bg-white border-4 border-teal-500 shadow-[0_0_20px_rgba(20,184,166,0.5)] active:scale-90 transition-transform flex items-center justify-center group"
                 >
                     <div className="w-16 h-16 rounded-full bg-slate-100 group-active:bg-teal-50 transition-colors"></div>
                 </button>
 
                  {/* Switch Camera Button */}
                  <button 
+                    type="button"
                     onClick={handleSwitchCamera}
                     className="p-4 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all backdrop-blur-md active:scale-95 flex flex-col items-center gap-1 group"
                 >
@@ -389,12 +504,14 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
 
         <div className="flex gap-3 pt-2">
           <button 
+            type="button"
             onClick={() => { setImagePreview(null); setStep('LIVE_CAMERA'); }}
             className="flex-1 bg-slate-100 text-slate-700 font-bold py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-slate-200 transition-colors active:scale-95"
           >
             <RefreshCcw className="w-4 h-4" /> Retake
           </button>
           <button 
+            type="button"
             onClick={startAnalysis}
             className="flex-1 bg-teal-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-teal-600/20 flex items-center justify-center gap-2 hover:bg-teal-700 transition-colors active:scale-95"
           >
@@ -405,29 +522,41 @@ const Scan: React.FC<ScanProps> = ({ onResult, onCancel }) => {
     </div>
   );
 
-  if (step === 'PROCESSING') return <ProcessingView />;
-  if (step === 'LIVE_CAMERA') return <LiveCameraView />;
-  if (step === 'REVIEW') return <ReviewView />;
-  if (step === 'ERROR') return (
-      <div className="h-full flex flex-col items-center justify-center p-8 text-center bg-white">
-          <div className="bg-red-50 p-4 rounded-full mb-4">
-            <X className="w-8 h-8 text-red-500" />
-          </div>
-          <h3 className="text-lg font-bold text-slate-800 mb-2">Something went wrong</h3>
-          <p className="text-sm text-slate-500 mb-6">{errorMsg}</p>
-          <button 
-            onClick={() => setStep('INSTRUCTIONS')}
-            className="bg-slate-800 text-white px-6 py-2 rounded-lg font-bold"
-          >
-            Try Again
-          </button>
-      </div>
-  );
-
   // Re-render hidden input in instructions too so it exists in DOM
+  const getView = () => {
+    switch (step) {
+      case 'INSTRUCTIONS':
+        return <InstructionsView />;
+      case 'LIVE_CAMERA':
+        return <LiveCameraView />;
+      case 'REVIEW':
+        return <ReviewView />;
+      case 'PROCESSING':
+        return <ProcessingView />;
+      case 'ERROR':
+        return (
+          <div className="flex flex-col h-full bg-white items-center justify-center p-6 text-center space-y-4">
+            <div className="bg-red-50 p-6 rounded-full">
+              <X className="w-12 h-12 text-red-600" />
+            </div>
+            <h2 className="text-xl font-bold text-slate-800">Error</h2>
+            <p className="text-sm text-slate-600 max-w-xs">{errorMsg}</p>
+            <button 
+              onClick={() => { setStep('INSTRUCTIONS'); setErrorMsg(''); }}
+              className="mt-4 bg-teal-600 text-white font-bold py-2 px-6 rounded-lg"
+            >
+              Go Back
+            </button>
+          </div>
+        );
+      default:
+        return <InstructionsView />;
+    }
+  };
+
   return (
     <>
-        <InstructionsView />
+        {getView()}
         <input
           type="file"
           ref={fileInputRef}

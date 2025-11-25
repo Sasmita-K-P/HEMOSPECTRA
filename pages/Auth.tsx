@@ -4,7 +4,7 @@ import { storageService } from '../services/storage';
 import { User } from '../types';
 
 interface AuthProps {
-  onLogin: (user: User) => void;
+  onLogin: (user: User) => void | Promise<void>;
 }
 
 const Auth: React.FC<AuthProps> = ({ onLogin }) => {
@@ -59,7 +59,7 @@ const Auth: React.FC<AuthProps> = ({ onLogin }) => {
         }
         user = await storageService.register(email, password, parseInt(age), gender, termsAccepted);
       }
-      onLogin(user);
+      await onLogin(user);
     } catch (err: any) {
       setError(err.message || "Authentication failed");
     } finally {

@@ -27,7 +27,7 @@ export const storageService = {
       terms_accepted: termsAccepted
     };
 
-    const { error: upsertErr } = await supabase.from('profiles').upsert(profile, { returning: 'minimal' });
+    const { error: upsertErr } = await supabase.from('profiles').upsert(profile);
     if (upsertErr) {
       // Auth user was created — but profile upsert failed. Report error but user exists in auth.
       throw new Error('User created but failed to create profile: ' + upsertErr.message);
@@ -112,7 +112,7 @@ export const storageService = {
       terms_accepted: !!(updatedUser as any).termsAccepted
     };
 
-    const { error } = await supabase.from('profiles').upsert(profileUpdate, { returning: 'minimal' });
+    const { error } = await supabase.from('profiles').upsert(profileUpdate);
     if (error) throw new Error(error.message);
   },
 
@@ -138,6 +138,19 @@ export const storageService = {
   getUserHistory: async (userId: string): Promise<AnalysisResult[]> => {
     const { data, error } = await supabase.from('results').select('*').eq('user_id', userId).order('created_at', { ascending: false });
     if (error) throw error;
-    return (data || []) as AnalysisResult[];
+    
+    // Transform database rows to AnalysisResult
+    return (data || []).map((row: any) => ({
+      id: row.id,
+      timestamp: new Date(row.created_at).getTime(),
+      hb_estimate_g_dl: row.hb_estimate,
+      hb_ci_95: [row.hb_ci_lower, row.hb_ci_upper] as [number, number],
+      anemia_class: row.anemia_class,
+      confidence: row.confidence,
+      tone_group: row.tone_group,
+      quality_flags: row.quality_flags || { sharpness_ok: true, brightness_ok: true, glare_detected: false },
+      explanations: row.explanations || { top_contributing_features: [] },
+      imageUrl: row.image_url || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgdmlld0JveD0iMCAwIDIwMCAyMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiBmaWxsPSIjZjNmNGY2Ii8+Cjwvc3ZnPg=='
+    })) as AnalysisResult[];
   }
 };

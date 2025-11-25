@@ -19,20 +19,33 @@ const App: React.FC = () => {
 
   // Check for existing session on mount
   useEffect(() => {
-    const currentUser = storageService.getCurrentUser();
-    if (currentUser) {
-      setUser(currentUser);
-      const userHistory = storageService.getUserHistory(currentUser.id);
-      setHistory(userHistory);
-    }
-    setIsLoadingAuth(false);
+    const checkAuth = async () => {
+      try {
+        const currentUser = await storageService.getCurrentUser();
+        if (currentUser) {
+          setUser(currentUser);
+          const userHistory = await storageService.getUserHistory(currentUser.id);
+          setHistory(userHistory);
+        }
+      } catch (err) {
+        console.error('Auth check failed:', err);
+      } finally {
+        setIsLoadingAuth(false);
+      }
+    };
+    checkAuth();
   }, []);
 
-  const handleLogin = (loggedInUser: User) => {
+  const handleLogin = async (loggedInUser: User) => {
     setUser(loggedInUser);
     // Load history for this specific user
-    const userHistory = storageService.getUserHistory(loggedInUser.id);
-    setHistory(userHistory);
+    try {
+      const userHistory = await storageService.getUserHistory(loggedInUser.id);
+      setHistory(userHistory);
+    } catch (err) {
+      console.error('Failed to load history:', err);
+      setHistory([]);
+    }
     setCurrentView('HOME');
   };
 
@@ -47,15 +60,21 @@ const App: React.FC = () => {
     setUser(updatedUser);
   };
 
-  const handleScanComplete = (result: AnalysisResult) => {
+  const handleScanComplete = async (result: AnalysisResult) => {
     if (!user) return;
     
-    // Save to local state and "database"
-    storageService.saveScan(user.id, result);
-    setHistory((prev) => [...prev, result]);
-    
-    setSelectedResult(result);
-    setCurrentView('RESULT');
+    try {
+      // Save to database
+      await storageService.saveScan(user.id, result);
+      // Reload history from database
+      const updatedHistory = await storageService.getUserHistory(user.id);
+      setHistory(updatedHistory);
+      
+      setSelectedResult(result);
+      setCurrentView('RESULT');
+    } catch (err) {
+      console.error('Failed to save scan:', err);
+    }
   };
 
   const handleSelectFromHistory = (result: AnalysisResult) => {

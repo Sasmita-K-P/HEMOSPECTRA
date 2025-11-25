@@ -5,9 +5,10 @@ import { ViewState, AnalysisResult } from '../types';
 interface HomeProps {
   onNavigate: (view: ViewState) => void;
   lastResult: AnalysisResult | null;
+  onViewReport?: (result: AnalysisResult) => void; // added optional callback
 }
 
-const Home: React.FC<HomeProps> = ({ onNavigate, lastResult }) => {
+const Home: React.FC<HomeProps> = ({ onNavigate, lastResult, onViewReport }) => {
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good Morning";
@@ -60,7 +61,17 @@ const Home: React.FC<HomeProps> = ({ onNavigate, lastResult }) => {
                 </span>
               </div>
               <button 
-                onClick={() => onNavigate('RESULT')}
+                onClick={() => {
+                  if (lastResult) {
+                    if (onViewReport) {
+                      onViewReport(lastResult);
+                    } else {
+                      onNavigate('RESULT');
+                    }
+                  } else {
+                    onNavigate('SCAN');
+                  }
+                }}
                 className="w-full mt-2 py-2.5 text-sm text-teal-700 font-bold bg-teal-50 hover:bg-teal-100 rounded-xl transition-colors flex items-center justify-center gap-1"
               >
                 View Full Report <ArrowRight className="w-4 h-4" />

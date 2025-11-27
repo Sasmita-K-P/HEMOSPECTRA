@@ -1,0 +1,5 @@
+# Models directory
+# Place trained models here:
+# - hb_unet_v1.0.0.h5 (UNet segmentation model)
+# - hb_regressor_v1.0.0.h5 (Hemoglobin regression model)
+

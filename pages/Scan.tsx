@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Camera, X, Check, Loader2, RefreshCcw, Image as ImageIcon, ScanFace } from 'lucide-react';
-import { analyzeNailImage } from '../services/geminiService';
+import { analyzeNailImage } from '../services/backendService';
 import { AnalysisResult } from '../types';
 
 interface ScanProps {

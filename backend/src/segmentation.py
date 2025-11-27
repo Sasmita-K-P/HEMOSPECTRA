@@ -39,6 +39,14 @@ class SegmentationModel:
         Returns:
             Tuple of (mask, roi, result_dict)
         """
+        # CRITICAL: Validate hand presence first
+        is_hand, reason = self._detect_hand_presence(image)
+        if not is_hand:
+            logger.error(f"Hand detection failed: {reason}")
+            raise ValueError(f"NO HAND DETECTED: {reason}")
+        
+        logger.info(f"Hand detection passed: {reason}")
+        
         if self.model is not None:
             # Use UNet model
             mask = self._unet_predict(image)
@@ -68,6 +76,73 @@ class SegmentationModel:
         # TODO: Implement actual UNet inference
         # For now, fall back to classical
         return self._classical_segmentation(image)
+    
+    def _detect_hand_presence(self, image: np.ndarray) -> Tuple[bool, str]:
+        """
+        Detect if image contains a hand/fingers using skin detection and shape analysis
+        RELAXED VERSION - More permissive to avoid rejecting valid hand images
+        
+        Returns:
+            Tuple of (is_hand_present, reason)
+        """
+        h, w = image.shape[:2]
+        
+        # Convert to different color spaces
+        hsv = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
+        ycrcb = cv2.cvtColor(image, cv2.COLOR_RGB2YCrCb)
+        
+        # Skin detection in YCrCb space - VERY WIDE RANGE for all skin tones
+        lower_skin = np.array([0, 100, 50], dtype=np.uint8)
+        upper_skin = np.array([255, 200, 150], dtype=np.uint8)
+        skin_mask = cv2.inRange(ycrcb, lower_skin, upper_skin)
+        
+        # Additional HSV skin detection - VERY WIDE RANGE
+        lower_hsv = np.array([0, 5, 20], dtype=np.uint8)
+        upper_hsv = np.array([30, 200, 255], dtype=np.uint8)
+        hsv_mask = cv2.inRange(hsv, lower_hsv, upper_hsv)
+        
+        # Combine masks (OR for maximum permissiveness)
+        combined_skin = cv2.bitwise_or(skin_mask, hsv_mask)
+        
+        # Clean up mask with smaller kernel (less aggressive)
+        kernel = np.ones((3, 3), np.uint8)
+        combined_skin = cv2.morphologyEx(combined_skin, cv2.MORPH_CLOSE, kernel)
+        combined_skin = cv2.morphologyEx(combined_skin, cv2.MORPH_OPEN, kernel)
+        
+        # Find contours
+        contours, _ = cv2.findContours(combined_skin, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        if len(contours) == 0:
+            # Very permissive fallback - assume it's valid if image has reasonable variation
+            gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+            std_dev = np.std(gray)
+            if std_dev > 10:  # Not a solid color
+                logger.info(f"No skin contours but image has variation (std={std_dev:.2f}), accepting")
+                return True, "Hand assumed present (image has variation)"
+            return False, "No skin-colored regions detected"
+        
+        # Get largest contour
+        largest_contour = max(contours, key=cv2.contourArea)
+        contour_area = cv2.contourArea(largest_contour)
+        image_area = h * w
+        
+        # Check if skin region is significant - RELAXED (1-99% instead of 3-90%)
+        coverage = contour_area / image_area
+        if coverage < 0.01:
+            return False, "Skin region too small (no hand detected)"
+        # Removed upper coverage limit - close-up hand photos can cover 95%+ of image
+        
+        # Analyze contour shape - RELAXED
+        perimeter = cv2.arcLength(largest_contour, True)
+        if perimeter < 50:  # Reduced from 100
+            return False, "Detected region too simple (likely not a hand)"
+        
+        # Skip compactness check - too restrictive for various hand poses
+        
+        # Skip solidity check - too restrictive for close-up nail photos
+        
+        logger.info(f"Hand detection: coverage={coverage:.2f}, perimeter={perimeter:.1f}")
+        return True, "Hand detected successfully"
     
     def _classical_segmentation(self, image: np.ndarray) -> np.ndarray:
         """

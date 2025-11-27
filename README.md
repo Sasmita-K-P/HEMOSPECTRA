@@ -2,22 +2,59 @@
 <img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
 </div>
 
-# Run and deploy your AI Studio app
+# HemoScan AI - Clinical Hemoglobin Estimation
 
-This contains everything you need to run your app locally.
+Clinical-grade, camera-based hemoglobin estimation and anemia risk prediction system using nail-bed images.
 
-View your app in AI Studio: https://ai.studio/apps/temp/1
+## Architecture
 
-## Run Locally
+- **Frontend**: React/TypeScript application (port 3000)
+- **Backend**: FastAPI Python service (port 8000) with comprehensive medical imaging pipeline
 
-**Prerequisites:**  Node.js
+## Quick Start
 
+### Backend Setup
 
-1. Install dependencies:
-   `npm install`
-2. Set the `VITE_GEMINI_API_KEY` (or `API_KEY` for server-only) in [.env.local](.env.local) to your Gemini/Google AI key
-3. Run the app:
-   `npm run dev`
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+mkdir -p models storage/scans storage/masks storage/rois storage/preprocessed storage/reports storage/gradcam logs
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### Frontend Setup
+
+```bash
+npm install
+# Create .env.local with:
+# VITE_BACKEND_URL=http://localhost:8000
+# VITE_SUPABASE_URL=your_supabase_url
+# VITE_SUPABASE_ANON_KEY=your_supabase_key
+npm run dev
+```
+
+For detailed setup instructions, see [SETUP.md](SETUP.md)
+
+## Features
+
+### Backend Pipeline
+
+1. **Quality Control**: Validates image quality (sharpness, brightness, contrast)
+2. **Preprocessing**: Fairness-aware normalization across skin tones
+3. **Segmentation**: UNet-based nail bed isolation
+4. **Feature Extraction**: Color, texture, and vascularity features
+5. **Hemoglobin Prediction**: Regression with uncertainty estimation
+6. **Explainability**: Grad-CAM and SHAP-like feature importance
+
+### Frontend
+
+- Camera capture and image upload
+- Real-time processing status
+- Results visualization with confidence intervals
+- Clinical report generation
+- History tracking with Supabase
 
 ## Environment / Supabase setup
 

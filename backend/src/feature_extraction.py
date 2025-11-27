@@ -61,6 +61,12 @@ class FeatureExtractor:
         """Extract color-based features"""
         # Convert to different color spaces
         rgb = roi
+        
+        # DEBUG: Print what we're receiving
+        if rgb.size > 0:
+            sample_pixel = rgb[rgb.shape[0]//2, rgb.shape[1]//2]
+            logger.debug(f"Feature extraction received pixel sample: R={sample_pixel[0]}, G={sample_pixel[1]}, B={sample_pixel[2]}")
+        
         lab = cv2.cvtColor(roi, cv2.COLOR_RGB2LAB)
         hsv = cv2.cvtColor(roi, cv2.COLOR_RGB2HSV)
 

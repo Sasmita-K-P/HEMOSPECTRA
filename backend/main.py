@@ -301,7 +301,25 @@ async def process_scan(
         
         # 3. Segmentation
         logger.info(f"[{scan_id}] Running segmentation...")
-        mask, roi, segmentation_result = segmentation_model.segment(preprocessed_image)
+        try:
+            mask, roi, segmentation_result = segmentation_model.segment(preprocessed_image)
+        except ValueError as e:
+            # Handle "NO HAND DETECTED" error
+            if "NO HAND DETECTED" in str(e):
+                logger.error(f"[{scan_id}] {str(e)}")
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "scan_id": scan_id,
+                        "quality": qc_result,
+                        "error": "NO_HAND_DETECTED",
+                        "message": str(e).replace("NO HAND DETECTED: ", ""),
+                        "suggestion": "Please ensure the image shows a clear view of your fingernail with visible skin and finger."
+                    }
+                )
+            else:
+                # Re-raise other ValueError types
+                raise
         
         mask_path = MASKS_DIR / f"{scan_id}_mask.png"
         roi_path = ROIS_DIR / f"{scan_id}_roi.jpg"

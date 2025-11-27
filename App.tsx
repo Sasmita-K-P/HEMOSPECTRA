@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import Layout from './components/Layout';
 import Home from './pages/Home';
@@ -62,14 +61,14 @@ const App: React.FC = () => {
 
   const handleScanComplete = async (result: AnalysisResult) => {
     if (!user) return;
-    
+
     try {
       // Save to database
       await storageService.saveScan(user.id, result);
       // Reload history from database
       const updatedHistory = await storageService.getUserHistory(user.id);
       setHistory(updatedHistory);
-      
+
       setSelectedResult(result);
       setCurrentView('RESULT');
     } catch (err) {
@@ -85,14 +84,14 @@ const App: React.FC = () => {
   const renderContent = () => {
     switch (currentView) {
       case 'HOME':
-        return <Home onNavigate={setCurrentView} lastResult={history.length > 0 ? history[history.length - 1] : null} />;
+        return <Home onNavigate={setCurrentView} lastResult={history.length > 0 ? history[history.length - 1] : null} onViewReport={handleSelectFromHistory} />;
       case 'SCAN':
         return <Scan onResult={handleScanComplete} onCancel={() => setCurrentView('HOME')} />;
       case 'RESULT':
         return selectedResult ? (
-          <ResultDetail 
-            result={selectedResult} 
-            onBack={() => setCurrentView('HOME')} 
+          <ResultDetail
+            result={selectedResult}
+            onBack={() => setCurrentView('HOME')}
           />
         ) : (
           <Home onNavigate={setCurrentView} lastResult={null} />
@@ -107,6 +106,11 @@ const App: React.FC = () => {
         return <Home onNavigate={setCurrentView} lastResult={null} />;
     }
   };
+
+  // Log view changes so we can verify navigation works
+  useEffect(() => {
+    console.log('View changed to', currentView);
+  }, [currentView]);
 
   if (isLoadingAuth) {
     return <div className="min-h-screen bg-slate-50 flex items-center justify-center text-teal-600">Loading...</div>;

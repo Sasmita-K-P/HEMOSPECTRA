@@ -29,7 +29,7 @@ const Auth: React.FC<AuthProps> = ({ onLogin }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    
+
     // 1. Strict Email Validation
     if (!validateEmail(email)) {
       setError("Please enter a valid email address.");
@@ -55,7 +55,7 @@ const Auth: React.FC<AuthProps> = ({ onLogin }) => {
         user = await storageService.login(email, password);
       } else {
         if (!age || parseInt(age) < 0 || parseInt(age) > 120) {
-            throw new Error("Please enter a valid age.");
+          throw new Error("Please enter a valid age.");
         }
         user = await storageService.register(email, password, parseInt(age), gender, termsAccepted);
       }
@@ -69,7 +69,7 @@ const Auth: React.FC<AuthProps> = ({ onLogin }) => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-600 via-teal-500 to-emerald-500 flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      
+
       {/* Background Decor */}
       <div className="absolute top-[-10%] left-[-10%] w-64 h-64 bg-white/10 rounded-full blur-3xl"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-80 h-80 bg-teal-900/20 rounded-full blur-3xl"></div>
@@ -205,7 +205,7 @@ const Auth: React.FC<AuthProps> = ({ onLogin }) => {
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
                 <>
-                  {isLogin ? 'Sign In' : 'Create Account'} 
+                  {isLogin ? 'Sign In' : 'Create Account'}
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </>
               )}

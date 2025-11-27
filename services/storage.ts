@@ -138,7 +138,7 @@ export const storageService = {
   getUserHistory: async (userId: string): Promise<AnalysisResult[]> => {
     const { data, error } = await supabase.from('results').select('*').eq('user_id', userId).order('created_at', { ascending: false });
     if (error) throw error;
-    
+
     // Transform database rows to AnalysisResult
     return (data || []).map((row: any) => ({
       id: row.id,
